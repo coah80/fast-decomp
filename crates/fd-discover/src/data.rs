@@ -41,11 +41,12 @@ pub(crate) enum Kind {
     /// not-taken successor, the block's end, belongs to another function. `Unknown` in the
     /// graph (no block end says it), but both targets are exits for the boundary rules.
     CondOut,
+    CondReturn,
 }
 
 impl Kind {
     fn from_u8(raw: u8) -> Kind {
-        const ALL: [Kind; 16] = [
+        const ALL: [Kind; 17] = [
             Kind::Fallthrough,
             Kind::Jump,
             Kind::CondJump,
@@ -62,6 +63,7 @@ impl Kind {
             Kind::Invalid,
             Kind::Unknown,
             Kind::CondOut,
+            Kind::CondReturn,
         ];
         ALL.get(usize::from(raw)).copied().unwrap_or(Kind::Unknown)
     }

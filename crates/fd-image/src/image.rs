@@ -59,8 +59,21 @@ impl Image {
     }
 
     fn load(data: Data) -> Result<Image, LoadError> {
+        if crate::xex::is_xex(data.bytes()) {
+            let (decoded, info) = crate::xex::decode(data.bytes())?;
+            let t = crate::xex::load(&decoded, &info)?.finish();
+            return Ok(Image { data: Data::Owned(decoded), t });
+        }
         let t = load_tables(data.bytes())?;
         Ok(Image { data, t })
+    }
+
+    pub fn big_endian(&self) -> bool {
+        self.t.arch == Arch::Ppc64
+    }
+
+    pub fn pointer_size(&self) -> u64 {
+        if self.t.arch == Arch::Ppc64 { 4 } else { 8 }
     }
 
     // ---- identity --------------------------------------------------------------------------
@@ -142,17 +155,20 @@ impl Image {
     }
 
     pub fn read_u16(&self, va: u64) -> Option<u16> {
-        self.t.map.read(self.data(), va).map(u16::from_le_bytes)
+        let v = self.t.map.read(self.data(), va).map(u16::from_le_bytes);
+        if self.big_endian() { v.map(u16::swap_bytes) } else { v }
     }
 
     pub fn read_u32(&self, va: u64) -> Option<u32> {
-        self.t.map.u32(self.data(), va)
+        let v = self.t.map.u32(self.data(), va);
+        if self.big_endian() { v.map(u32::swap_bytes) } else { v }
     }
 
     /// The raw 8 bytes at `va` (zero-fill reads as 0). For a value that may be a pointer use
     /// [`Image::read_pointer`]: raw bytes of a relocated slot are not always its target.
     pub fn read_u64(&self, va: u64) -> Option<u64> {
-        self.t.map.u64(self.data(), va)
+        let v = self.t.map.u64(self.data(), va);
+        if self.big_endian() { v.map(u64::swap_bytes) } else { v }
     }
 
     /// The pointer stored at `va` once the image is loaded at its preferred base.
@@ -169,6 +185,9 @@ impl Image {
         }
         if self.t.ifunc_slots.binary_search_by_key(&va, |p| p.slot).is_ok() {
             return None;
+        }
+        if self.big_endian() {
+            return self.t.pointer_slot(va).or_else(|| self.read_u32(va).map(u64::from));
         }
         self.t.pointer_slot(va).or_else(|| self.read_u64(va))
     }

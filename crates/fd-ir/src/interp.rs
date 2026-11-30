@@ -195,6 +195,28 @@ impl Memory {
         value.write_le_bytes(&mut bytes[..len]);
         self.write(addr, &bytes[..len]);
     }
+
+    pub fn load_ordered(&mut self, addr: u64, ty: Ty, big_endian: bool) -> Value {
+        if !big_endian {
+            return self.load(addr, ty);
+        }
+        let mut bytes = [0u8; 64];
+        let len = (ty.bits() / 8) as usize;
+        self.read(addr, &mut bytes[..len]);
+        bytes[..len].reverse();
+        Value::from_le_bytes(ty, &bytes[..len])
+    }
+
+    pub fn store_ordered(&mut self, addr: u64, value: &Value, big_endian: bool) {
+        if !big_endian {
+            return self.store(addr, value);
+        }
+        let mut bytes = [0u8; 64];
+        let len = (value.bits() / 8) as usize;
+        value.write_le_bytes(&mut bytes[..len]);
+        bytes[..len].reverse();
+        self.write(addr, &bytes[..len]);
+    }
 }
 
 /// What kind of instruction an [`Effect`] is.
@@ -859,14 +881,14 @@ impl Interp {
             }
             Op::Load => {
                 let addr = self.slots[func.args(inst)[0].index()];
-                let value = run.memory.load(addr, data.ty);
+                let value = run.memory.load_ordered(addr, data.ty, func.isa().big_endian);
                 self.set(inst, value);
             }
             Op::Store => {
                 let args = func.args(inst);
                 let addr = self.slots[args[0].index()];
                 let value = self.get(func, args[1]);
-                run.memory.store(addr, &value);
+                run.memory.store_ordered(addr, &value, func.isa().big_endian);
                 run.trace
                     .events
                     .push(Event { va: func.inst_va(inst), kind: EventKind::Store { addr, value } });

@@ -71,7 +71,7 @@ fn main() {
     };
     let load = load_start.elapsed();
     let abi = match image.abi() {
-        fd_image::Abi::Win64 => fd_libdata::Abi::Win64,
+        fd_image::Abi::Win64 | fd_image::Abi::Xbox360 => fd_libdata::Abi::Win64,
         fd_image::Abi::SysV => fd_libdata::Abi::SysV,
         fd_image::Abi::Darwin => fd_libdata::Abi::DarwinArm64,
     };

@@ -23,6 +23,7 @@ mod pe;
 mod read;
 mod toolchain;
 mod types;
+mod xex;
 
 pub use image::Image;
 pub use types::*;

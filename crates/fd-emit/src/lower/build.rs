@@ -118,7 +118,7 @@ impl Lower<'_, '_> {
             let whole_ty = Ty::bits_of(slot.size * 8);
             self.note_frame_access(whole, whole_ty);
             let mut part = self.ast.push_expr(whole_ty, Expr::Load(whole));
-            let shift = (at - slot.offset) * 8;
+            let shift = if self.func.isa().big_endian { slot_end - part_end } else { at - slot.offset } * 8;
             if shift != 0 {
                 let count = self.ast.push_expr(whole_ty, Expr::Const(shift as u64));
                 let args = [part, count, ExprId::NONE];
@@ -127,9 +127,13 @@ impl Lower<'_, '_> {
             part = self.resize(part, ((part_end - at) * 8) as u32);
             result = Some(match result {
                 None => part,
-                Some(low) => {
-                    let bits = self.ast.ty(low).bits() + self.ast.ty(part).bits();
-                    let args = [part, low, ExprId::NONE];
+                Some(earlier) => {
+                    let bits = self.ast.ty(earlier).bits() + self.ast.ty(part).bits();
+                    let args = if self.func.isa().big_endian {
+                        [earlier, part, ExprId::NONE]
+                    } else {
+                        [part, earlier, ExprId::NONE]
+                    };
                     self.ast.push_expr(
                         Ty::bits_of(bits),
                         Expr::Op { op: Op::Concat, sub: Sub::NONE, aux: 0, args },
@@ -225,7 +229,8 @@ impl Lower<'_, '_> {
                 if matches!(op, Op::Add | Op::Sub)
                     && let Some(offset) = self.frame_offset(value)
                 {
-                    return self.frame_addr(offset);
+                    let addr = self.frame_addr(offset);
+                    return self.resize(addr, ty.bits());
                 }
                 self.op_expr(value)
             }

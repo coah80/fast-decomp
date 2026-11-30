@@ -55,21 +55,32 @@ pub enum BlockEnd {
     /// Conditional jump inside the function. A `CondTaken` edge then a `CondNotTaken` edge.
     CondJump,
     /// Conditional jump whose taken target is another function. One `CondNotTaken` edge.
-    CondTailCall { target: Va },
+    CondTailCall {
+        target: Va,
+    },
+    CondReturn,
     /// Conditional jump inside the function whose other successor, the next address, belongs to
     /// another function: when the jump is not taken, control runs on into the function that
     /// starts at `target` (which is the block's end). One `CondTaken` edge.
-    CondFallOut { target: Va },
+    CondFallOut {
+        target: Va,
+    },
     /// Indirect jump through a recovered jump table. One `SwitchCase(i)` edge per table entry.
-    Switch { table: FgTable },
+    Switch {
+        table: FgTable,
+    },
     /// Return to the caller. No edge.
     Return,
     /// Jump to another function; `target` is known for a direct jump. No edge.
-    TailCall { target: Option<Va> },
+    TailCall {
+        target: Option<Va>,
+    },
     /// The next address belongs to another function: control runs on into the function that
     /// starts at `target` (which is the block's end). The block's last instruction is not a
     /// jump. No edge.
-    FallOut { target: Va },
+    FallOut {
+        target: Va,
+    },
     /// Indirect jump whose targets were not proven. No edge; nothing is invented.
     IndirectJump,
     /// A trapping instruction (`ud2`, `int3`, ...). No edge.
@@ -310,7 +321,9 @@ impl FuncGraph {
             BlockEnd::CondJump => {
                 kinds_are(&[EdgeKind::CondTaken, EdgeKind::CondNotTaken]) && next_is(&edges[1])
             }
-            BlockEnd::CondTailCall { .. } => kinds_are(&[EdgeKind::CondNotTaken]) && next_is(&edges[0]),
+            BlockEnd::CondTailCall { .. } | BlockEnd::CondReturn => {
+                kinds_are(&[EdgeKind::CondNotTaken]) && next_is(&edges[0])
+            }
             BlockEnd::CondFallOut { target } => kinds_are(&[EdgeKind::CondTaken]) && target == block.end,
             BlockEnd::FallOut { target } => edges.is_empty() && target == block.end,
             BlockEnd::Switch { table } => {

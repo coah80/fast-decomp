@@ -230,6 +230,33 @@ fn first_read_of_bits(func: &Function, entry: Inst, masks: &mut Vec<u128>) -> Op
                         let covered = low(width).checked_shl(at).unwrap_or(0);
                         (got(0) & !covered) | (got(1) & low(width)).checked_shl(at).unwrap_or(0)
                     }
+                    Op::And | Op::Or | Op::Xor
+                        if args.len() == 2 && bits <= 64 && data.lane().is_scalar() =>
+                    {
+                        let (a, b) = (args[0], args[1]);
+                        let carried = |v: Inst, other: Inst| match func.const_u64(other).map(u128::from) {
+                            Some(c) if data.op == Op::And => masks[v.index()] & c,
+                            Some(c) if data.op == Op::Or => masks[v.index()] & !c & low(bits),
+                            _ => masks[v.index()],
+                        };
+                        carried(a, b) | carried(b, a)
+                    }
+                    Op::Shl | Op::LShr | Op::AShr
+                        if data.lane().is_scalar()
+                            && masks[args[1].index()] == 0
+                            && func.const_u64(args[1]).is_some_and(|k| k < u64::from(bits)) =>
+                    {
+                        let k = func.const_u64(args[1]).unwrap_or(0) as u32;
+                        let got = got(0);
+                        match data.op {
+                            Op::Shl => (got << k) & low(bits),
+                            Op::LShr => got >> k,
+                            _ => {
+                                let sign = got >> (bits - 1) & 1 != 0;
+                                (got >> k) | if sign { low(bits) & !low(bits - k) } else { 0 }
+                            }
+                        }
+                    }
                     _ => return Some(inst),
                 };
                 let slot = &mut masks[inst.index()];

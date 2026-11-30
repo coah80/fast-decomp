@@ -238,6 +238,9 @@ pub(crate) fn call_facts(
                 && a.size <= 8
             {
                 scratch.stored.push(a.lo);
+                if func.isa().big_endian && a.size < 8 {
+                    scratch.stored.push(a.hi - 8);
+                }
             }
         }
     }
@@ -294,7 +297,8 @@ pub(crate) fn call_facts(
                 if let Reach::Store(store) = reach {
                     let lo = start + 8 * k as i64;
                     let size = func.ty(func.args(store)[1]).bits() / 8;
-                    let only_argument = relative.is_none() && only_argument(scan, lo);
+                    let at = if func.isa().big_endian { lo + 8 - i64::from(size) } else { lo };
+                    let only_argument = relative.is_none() && only_argument(scan, at);
                     let value = func.args(store)[1];
                     out.stack_args.push(StackArg { offset: lo, size, value, store, only_argument });
                 }
@@ -484,7 +488,8 @@ fn reaching_stores(
                             continue;
                         }
                         pending &= !(1 << k);
-                        if exact && slo == lo && shi - slo <= 8 {
+                        let low_end = if func.isa().big_endian { shi == lo + 8 } else { slo == lo };
+                        if exact && low_end && shi - slo <= 8 {
                             set(&mut scratch.reach, k, Reach::Store(inst));
                         } else {
                             set(&mut scratch.reach, k, Reach::Partial);

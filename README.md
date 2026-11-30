@@ -1,11 +1,14 @@
 # fast-decomp
 
+> This fork adds **Xbox 360 executables** (XEX2, PowerPC with VMX128) to [fast-decomp](https://github.com/DimitriFourny/fast-decomp): [Xbox 360 executables](docs/guide/xbox360.md).
+
 fast-decomp is a static decompiler for x86-64 programs, written in Rust. It turns every function
 of a PE or ELF executable into C-like pseudocode, fast enough for whole games (the 137,813
 functions of the Godot editor in 23 seconds on 6 cores), so that an AI agent or a person can
 read, search and annotate the program.
 
-**Status:** experimental. Input: x86-64 code from MSVC, gcc, clang and mingw.
+**Status:** experimental. Input: x86-64 code from MSVC, gcc, clang and mingw, and Xbox 360 XEX2
+executables.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-speed-dark.svg">
@@ -230,7 +233,8 @@ decompiler thread on OpenTTD. Method, caveats and every other measure:
 
 ## Limits
 
-- x86-64 only. x87, MMX and AVX-512 instructions are explicit `__unknown(...)` effects.
+- x86-64 and Xbox 360 PowerPC only. x87, MMX and AVX-512 instructions are explicit
+  `__unknown(...)` effects. Classes, vtables and library signatures are x86-64 only.
 - Pseudocode, not source that recompiles.
 - C++ exception handlers are separate functions, not `try`/`catch` in their parent.
 - The class behind a virtual call is known for about a quarter of the call sites of a large
@@ -245,7 +249,7 @@ decompiler thread on OpenTTD. Method, caveats and every other measure:
 
 [docs/README.md](docs/README.md) is the index: the guide ([getting started](docs/guide/getting-started.md),
 [reading the output](docs/guide/reading-output.md), [projects](docs/guide/projects.md),
-[agents](docs/guide/agents.md), [validity](docs/guide/validity.md),
+[agents](docs/guide/agents.md), [validity](docs/guide/validity.md), [Xbox 360](docs/guide/xbox360.md),
 [troubleshooting](docs/guide/troubleshooting.md)), the reference ([commands](docs/reference/CLI.md),
 [session protocol](docs/reference/SERVE.md), [project format](docs/reference/PROJECT.md)), and for
 contributors the [architecture](docs/ARCHITECTURE.md), [the test corpus](docs/CONTRIBUTING.md),

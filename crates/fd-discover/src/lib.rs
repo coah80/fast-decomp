@@ -13,6 +13,7 @@ mod driver;
 mod explore;
 mod finalize;
 mod isa;
+mod ppc;
 mod program;
 mod x86;
 mod x86_tables;
@@ -133,7 +134,7 @@ impl fmt::Display for DiscoverError {
             DiscoverError::UnsupportedArch(arch) => {
                 write!(
                     f,
-                    "unsupported architecture: function discovery handles x86-64 only, the image is {arch:?}"
+                    "unsupported architecture: function discovery handles x86-64 and Xbox 360 PowerPC only, the image is {arch:?}"
                 )
             }
         }
@@ -157,6 +158,11 @@ pub fn discover_timed(image: &Image, options: &Options<'_>) -> Result<(Program, 
     match image.arch() {
         Arch::X86_64 => {
             let mut driver = driver::Driver::<x86::X86>::new(image, options);
+            driver.run(options);
+            Ok(driver.finish())
+        }
+        Arch::Ppc64 => {
+            let mut driver = driver::Driver::<ppc::Ppc>::new(image, options);
             driver.run(options);
             Ok(driver.finish())
         }

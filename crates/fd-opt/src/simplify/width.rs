@@ -230,6 +230,28 @@ impl Simplifier<'_> {
         let inner = *self.func.inst(a);
         let low_bits_only =
             matches!(inner.op, Op::Add | Op::Sub | Op::Mul | Op::And | Op::Or | Op::Xor | Op::Shl);
+        let address_bits = self.func.isa().ptr_ty().bits();
+        if address_bits < 64
+            && ty.bits() == address_bits
+            && inner.lane().is_scalar()
+            && matches!(inner.op, Op::Add | Op::Sub)
+            && self.bits(a) == 64
+        {
+            let (x, y) = (self.func.args(a)[0], self.func.args(a)[1]);
+            let low = |this: &mut Self, value: Inst| match this.konst(value) {
+                Some(c) => this.make_const(inst, ty, c & mask(ty.bits())),
+                None => {
+                    let data = this.func.inst(value);
+                    let source = this.func.args(value).first().copied();
+                    match source {
+                        Some(s) if matches!(data.op, Op::ZExt | Op::SExt) && this.func.ty(s) == ty => s,
+                        _ => this.make(inst, InstData::unary(Op::Trunc, Sub::NONE, ty, value, 0)),
+                    }
+                }
+            };
+            let (nx, ny) = (low(self, x), low(self, y));
+            return Self::bin(inner.op, ty, nx, ny);
+        }
         if !inner.lane().is_scalar() || !self.single_use(a) || ty.bits() > 64 {
             return Keep;
         }
@@ -367,7 +389,10 @@ impl Simplifier<'_> {
 
     fn wide_param(&self, value: Inst) -> bool {
         let data = self.func.inst(value);
-        data.op == Op::Param && data.ty.bits() == 128 && data.lane().is_scalar()
+        let narrow_addresses = self.func.isa().ptr_ty().bits() < 64;
+        data.op == Op::Param
+            && (data.ty.bits() == 128 || (narrow_addresses && data.ty.bits() == 64))
+            && data.lane().is_scalar()
     }
 
     /// The parameters connected to `param` through edges, if each of them is read only as the
@@ -393,7 +418,10 @@ impl Simplifier<'_> {
                 let data = func.inst(user);
                 if func.args(user).contains(&member) {
                     // Read as a value: only its low part, all at one width.
-                    let low = data.op == Op::Trunc && data.lane().is_scalar() && data.ty.bits() <= 64;
+                    let low = data.op == Op::Trunc
+                        && data.lane().is_scalar()
+                        && data.ty.bits() <= 64
+                        && data.ty.bits() < func.ty(member).bits();
                     if !low || width.is_some_and(|w| w != data.ty) {
                         return None;
                     }

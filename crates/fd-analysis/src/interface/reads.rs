@@ -286,6 +286,34 @@ impl Relevance {
                         self.demand(hi, ALL);
                     }
                 }
+                Op::And | Op::Or if scalar && args.len() == 2 && width(value) <= 64 => {
+                    let (a, b) = (args[0], args[1]);
+                    for (operand, other) in [(a, b), (b, a)] {
+                        let keep = match func.const_u64(other) {
+                            Some(c) if op == Op::And => mask & u128::from(c),
+                            Some(c) => mask & !u128::from(c),
+                            None => mask,
+                        };
+                        self.demand(operand, keep);
+                    }
+                }
+                Op::Shl | Op::LShr | Op::AShr
+                    if scalar && func.const_u64(args[1]).is_some_and(|k| k < u64::from(width(value))) =>
+                {
+                    let k = func.const_u64(args[1]).unwrap_or(0) as u32;
+                    let w = width(value);
+                    let operand = args[0];
+                    let need = match op {
+                        Op::Shl => mask >> k,
+                        Op::LShr => (mask << k) & low(w),
+                        _ => {
+                            let spill = mask & !low(w - k) != 0;
+                            ((mask << k) & low(w)) | if spill { 1u128 << (w - 1) } else { 0 }
+                        }
+                    };
+                    self.demand(operand, need);
+                    self.demand(args[1], ALL);
+                }
                 Op::And | Op::Or | Op::Xor | Op::Not if scalar => {
                     for i in 0..args.len() {
                         self.demand(func.args(value)[i], mask);
@@ -426,7 +454,9 @@ impl Relevance {
         }
         reads.remove(abi.sp);
         for reg in reads.iter() {
-            if func.isa().reg(reg).is_some_and(|d| d.class == RegClass::Flag) {
+            if func.isa().reg(reg).is_some_and(|d| d.class == RegClass::Flag)
+                && !abi.callee_saved.contains(reg)
+            {
                 reads.remove(reg);
             }
         }

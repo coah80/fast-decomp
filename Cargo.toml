@@ -23,6 +23,7 @@ fd-data = { path = "crates/fd-data" }
 fd-classes = { path = "crates/fd-classes" }
 fd-discover = { path = "crates/fd-discover" }
 fd-x86 = { path = "crates/fd-x86" }
+fd-ppc = { path = "crates/fd-ppc" }
 fd-opt = { path = "crates/fd-opt" }
 fd-analysis = { path = "crates/fd-analysis" }
 fd-structure = { path = "crates/fd-structure" }
@@ -41,6 +42,9 @@ rayon = "=1.12.0"
 # Patterns agents send to a long-lived session: linear-time matching, no dependencies (fd-cli).
 regex-lite = "=0.1.9"
 rustc-hash = "=2.1.3"
+aes = "=0.8.4"
+lzxd = "=0.2.6"
+powerpc = "=0.4.1"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

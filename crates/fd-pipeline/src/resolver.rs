@@ -24,7 +24,7 @@ use fd_discover::{FuncId, Program};
 use fd_image::Image;
 use fd_ir::{AbiDesc, RegId, RegSet};
 use fd_libdata::{ArgRuleKind, Library, Prototype, Scalar, Type, TypeId, TypeTable};
-use fd_x86::regs::{R10, R11, RAX, RCX, STATUS_FLAG_SET};
+use fd_x86::regs::{R10, R11, RAX, RCX};
 use fd_x86::{CallResolver, CallSpec};
 use rustc_hash::FxHashMap;
 
@@ -92,7 +92,7 @@ const HELPERS: &[(&str, &[RegId], &[RegId], bool)] = &[
 impl ImportSpecs {
     pub fn build(image: &Image, library: Option<&'static Library>, abi: &AbiDesc) -> ImportSpecs {
         let mut out = ImportSpecs::default();
-        let (dflt_writes, dflt_clobbers) = fd_x86::call_sets(abi);
+        let (dflt_writes, dflt_clobbers) = crate::target::call_sets(abi);
         for import in image.imports() {
             let name = import.name.strip_prefix("__imp_").unwrap_or(import.name);
             let helper = HELPERS.iter().find(|h| h.0 == name);
@@ -134,7 +134,7 @@ impl ImportSpecs {
             self.params.push(ProtoParam { loc: Loc::Reg(reg), bits: 64, class: ValueClass::Int, name: "" });
         }
         let params = (params_start, self.params.len() as u32 - params_start);
-        let mut clobbers = RegSet::from_regs(clobbers).union(STATUS_FLAG_SET);
+        let mut clobbers = RegSet::from_regs(clobbers).union(crate::target::status_flags());
         if noreturn {
             clobbers = abi.call_clobbers;
         }
@@ -244,7 +244,7 @@ impl ImportSpecs {
             let vec_from = vecs.min(abi.vec_args.len());
             self.reads.extend_from_slice(&abi.int_args[int_from..]);
             self.reads.extend_from_slice(&abi.vec_args[vec_from..]);
-            if !abi.args_share_positions {
+            if !abi.args_share_positions && !crate::target::is_ppc() {
                 self.reads.push(RAX);
             }
         }
@@ -393,7 +393,7 @@ impl ImportSpecs {
     ) -> Vec<(FuncId, u32)> {
         let Some(library) = library else { return Vec::new() };
         let mut out = Vec::new();
-        let dflt = fd_x86::call_sets(abi);
+        let dflt = crate::target::call_sets(abi);
         let mut exports: Vec<u64> = image.exports().filter_map(|e| e.va).collect();
         exports.sort_unstable();
         for f in program.functions() {
@@ -474,7 +474,7 @@ impl ImportSpecs {
             (0..16)
                 .filter(|k| mask & (1 << k) != 0)
                 .filter_map(|k| ParamShape::slot_reg(abi, k))
-                .map(|r| fd_x86::ISA.reg_name(r).to_string())
+                .map(|r| crate::target::isa().reg_name(r).to_string())
                 .collect::<Vec<_>>()
                 .join(", ")
         };
@@ -580,7 +580,7 @@ impl ResolverBuffers {
         let schedule = callees.schedule;
         let component = schedule.component_of(id);
         let unit = schedule.unit_of(id);
-        let opaque = opaque_summary(&fd_x86::ISA, abi);
+        let opaque = opaque_summary(crate::target::isa(), abi);
         let assume = callees.rounds.map_or(Assume::Opaque, |r| r.assume(schedule, id, callees.pass));
         let published = |g: FuncId| callees.summaries[g.index()].get().filter(|s| s.known);
         let add_direct = |g: FuncId, this: &mut ResolverBuffers| {
@@ -788,7 +788,7 @@ impl CalleeFacts for Resolver<'_> {
                 let mut proto = self.imports.proto(spec);
                 if !spec.lift {
                     // The call was lifted with the defaults.
-                    let (writes, clobbers) = fd_x86::call_sets(self.abi);
+                    let (writes, clobbers) = crate::target::call_sets(self.abi);
                     proto.writes = writes;
                     proto.clobbers = clobbers;
                     proto.reads =

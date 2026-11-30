@@ -10,7 +10,7 @@
 use fd_core::Va;
 use fd_ir::{AbiDesc, Function, Inst, Op};
 
-use super::infer::{FRAME, TypeScratch, call_def, decide, entry_reg, is_const};
+use super::infer::{FRAME, TypeScratch, call_def, decide, entry_reg, is_const, pointer_bits, pointer_sized};
 use super::shapes::ClassSource;
 use super::vcalls::constant_offset;
 use super::{FlowFact, FlowKind, FlowLocal, Kind, TypeContext, Types};
@@ -215,7 +215,7 @@ pub(super) fn record(
             // reads or writes through it.
             if points {
                 let base = constant_offset(func, value).map_or(value, |(b, _)| b);
-                if func.ty(base).bits() == 64 && !is_const(func, base) {
+                if pointer_sized(func, func.ty(base).bits()) && !is_const(func, base) {
                     let root = Inst::from_u32(s.find(base));
                     shape.points |= slots_of(root);
                     if writes {
@@ -536,7 +536,7 @@ fn arg_fact(
         }
         // The address of a global (a cell), or another constant: no object of a class.
         let materialised = ctx.address.is_some_and(|is| is(func.inst_va(value), address));
-        if points && materialised && func.ty(value).bits() == 64 {
+        if points && materialised && pointer_sized(func, func.ty(value).bits()) {
             facts.push(FlowFact {
                 value: call,
                 kind: FlowKind::ArgGlobal { callee: target, slot, address: Va(address) },
@@ -697,7 +697,7 @@ fn candidate(func: &Function, s: &mut TypeScratch, v: Inst) -> Option<Inst> {
     if flags & FRAME != 0 {
         return frame_object(func, s, v).map(|_| Inst::from_u32(root));
     }
-    if matches!(decide(flags, 64).0.kind, Kind::Int | Kind::Float) {
+    if matches!(decide(flags, 64, pointer_bits(func)).0.kind, Kind::Int | Kind::Float) {
         return None;
     }
     Some(Inst::from_u32(root))
@@ -740,7 +740,7 @@ fn frame_objects(
             }
             let (addr, value) = (func.args(inst)[0], func.args(inst)[1]);
             let Some(o) = frame_offset(addr) else { continue };
-            let constant = func.const_u64(value).filter(|_| func.ty(value).bits() == 64);
+            let constant = func.const_u64(value).filter(|_| pointer_sized(func, func.ty(value).bits()));
             match constant.and_then(|c| classes.vtable_class(c)) {
                 Some(class) => s.frame_objects.push((o, class)),
                 // (An address of the image: the table of a class the model does not have, an
@@ -798,7 +798,7 @@ fn frame_objects(
     // The values that are their addresses.
     for block in func.blocks() {
         for inst in func.block_insts(block) {
-            if func.ty(inst).bits() == 64
+            if pointer_sized(func, func.ty(inst).bits())
                 && matches!(func.op(inst), Op::Add | Op::Sub)
                 && let Some(class) = frame_object(func, s, inst)
                 && let Some(local) = candidate(func, s, inst)

@@ -8,6 +8,7 @@ pub enum Format {
     Pe,
     Elf,
     MachO,
+    Xex,
 }
 
 /// Instruction set of the loaded image.
@@ -15,6 +16,7 @@ pub enum Format {
 pub enum Arch {
     X86_64,
     Aarch64,
+    Ppc64,
 }
 
 /// Platform ABI family, which fixes the calling convention later stages assume.
@@ -26,6 +28,7 @@ pub enum Abi {
     SysV,
     /// Apple arm64 (Mach-O).
     Darwin,
+    Xbox360,
 }
 
 /// The compiler family that made the image, as far as the file says ([`Toolchain`]).
@@ -608,7 +611,7 @@ impl fmt::Display for LoadError {
             LoadError::Io(e) => write!(f, "cannot read the file: {e}"),
             LoadError::Unsupported { found } => write!(
                 f,
-                "unsupported file: {found} (supported: PE32+ x86-64, ELF64 x86-64, Mach-O 64 arm64)"
+                "unsupported file: {found} (supported: PE32+ x86-64, ELF64 x86-64, Mach-O 64 arm64, Xbox 360 XEX2)"
             ),
             LoadError::Malformed { what, at } => write!(f, "malformed file: {what} (at offset {at:#x})"),
         }

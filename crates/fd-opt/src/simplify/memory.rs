@@ -38,6 +38,9 @@ impl Simplifier<'_> {
         if !memory.read(address, &mut bytes[..len]) {
             return;
         }
+        if self.func.isa().big_endian {
+            bytes[..len].reverse();
+        }
         let value = Value::from_le_bytes(data.ty, &bytes[..len]);
         let constant = self.func.const_data(&value);
         self.replace_with_data(inst, constant);

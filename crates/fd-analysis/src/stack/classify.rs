@@ -144,7 +144,13 @@ impl Classifier {
         }
         let args = func.args(inst);
         let val = |i: usize| args.get(i).map_or(Val::None, |a| self.vals[a.index()]);
-        let konst = |i: usize| args.get(i).and_then(|&a| func.const_u64(a)).map(|c| c as i64);
+        let konst = |i: usize| {
+            args.get(i).and_then(|&a| {
+                let bits = func.ty(a).bits();
+                func.const_u64(a)
+                    .map(|c| if bits < 64 { ((c << (64 - bits)) as i64) >> (64 - bits) } else { c as i64 })
+            })
+        };
         let offset = |base: u8, off: i64, delta: Option<i64>| match delta.and_then(|d| off.checked_add(d)) {
             Some(off) if off.abs() <= MAX_OFFSET => Val::Frame { base, off },
             _ => Val::Derived,
@@ -153,10 +159,11 @@ impl Classifier {
         if !any_stack {
             return Val::None;
         }
-        let wide = data.ty == func.isa().ptr_ty() && data.sub.lane().bits() == 0;
+        let wide = data.ty.bits() >= func.isa().ptr_ty().bits() && data.sub.lane().bits() == 0;
         // A narrower result cannot be an address; the use is recorded as an escape all the same.
         match (data.op, val(0), val(1)) {
             _ if !wide => Val::None,
+            (Op::ZExt | Op::Trunc, v @ (Val::Frame { .. } | Val::Indexed { .. } | Val::Below { .. }), _) => v,
             (Op::Add, Val::Frame { base, off }, Val::None) if konst(1).is_some() => {
                 offset(base, off, konst(1))
             }

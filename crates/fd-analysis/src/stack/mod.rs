@@ -236,19 +236,28 @@ fn saved_register(func: &Function, abi: &AbiDesc, scan: &Scan, slot: u32) -> Opt
 pub(crate) fn save_shaped(func: &Function, abi: &AbiDesc, scan: &Scan, slot: u32) -> Option<fd_ir::RegId> {
     let data = scan.slots.get(slot as usize)?;
     let mut reg = None;
+    let mut link = false;
     for access in scan.slot_accesses(slot).filter(|a| a.store) {
-        let value = func.inst(func.args(access.inst)[1]);
+        let mut value = func.inst(func.args(access.inst)[1]);
+        if value.op == Op::Trunc {
+            value = func.inst(func.args(func.args(access.inst)[1])[0]);
+            if value.op != Op::EntryReg || abi.link != Some(value.reg()) {
+                return None;
+            }
+        }
+        let is_link = value.op == Op::EntryReg && abi.link == Some(value.reg());
         if value.op != Op::EntryReg
-            || !abi.callee_saved.contains(value.reg())
+            || !(abi.callee_saved.contains(value.reg()) || is_link)
             || reg.is_some_and(|r| r != value.reg())
         {
             return None;
         }
+        link = is_link;
         reg = Some(value.reg());
     }
     let reg = reg?;
     let bytes = func.isa().reg(reg).map_or(0, |d| u32::from(d.bits) / 8);
-    (bytes == data.size()).then_some(reg)
+    (bytes == data.size() || link).then_some(reg)
 }
 
 /// Fills the slot table and the remaining summary fields of `out`.

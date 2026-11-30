@@ -304,6 +304,9 @@ impl Lower<'_, '_> {
             let read = self.t.input_bits[reg.index()];
             let bits = match hint {
                 Some(TypeHint::Int { bits, .. } | TypeHint::Bits(bits)) => u32::from(bits),
+                Some(TypeHint::Ptr { .. }) if u32::from(self.func.isa().ptr_bits) < slot.ty.bits() => {
+                    u32::from(self.func.isa().ptr_bits)
+                }
                 // A `float` or `double` in a vector register: the low lane the text reads.
                 Some(TypeHint::Float) if slot.ty.bits() == 128 => {
                     if read <= 32 {

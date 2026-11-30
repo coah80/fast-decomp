@@ -527,6 +527,11 @@ impl<'c, 'a, I: Isa> Explorer<'c, 'a, I> {
                     ip = next;
                     break (Kind::Return, NONE);
                 }
+                Flow::CondReturn => {
+                    ip = next;
+                    self.stack.push(next);
+                    break (Kind::CondReturn, NONE);
+                }
                 Flow::Trap(trap) => {
                     ip = next;
                     let kind = if trap == Trap::Undefined { Kind::TrapUndefined } else { Kind::TrapBreak };
@@ -624,7 +629,7 @@ impl<'c, 'a, I: Isa> Explorer<'c, 'a, I> {
                 Kind::CondTail if !has(end) && other_function => {
                     (Kind::CondOut, "both ways of a conditional jump leave the function")
                 }
-                Kind::CondJump | Kind::CondTail | Kind::Fallthrough if !has(end) => (
+                Kind::CondJump | Kind::CondTail | Kind::CondReturn | Kind::Fallthrough if !has(end) => (
                     Kind::Unknown,
                     "the next instruction does not decode, or both ways of a conditional jump leave the function",
                 ),
@@ -655,7 +660,7 @@ impl<'c, 'a, I: Isa> Explorer<'c, 'a, I> {
         let next =
             || (self.blocks.get(index + 1).is_some_and(|b| b.start == block.end())).then_some(index + 1);
         match block.kind() {
-            Kind::Fallthrough | Kind::CondTail => next().into_iter().for_each(&mut f),
+            Kind::Fallthrough | Kind::CondTail | Kind::CondReturn => next().into_iter().for_each(&mut f),
             Kind::Jump | Kind::CondFallOut => edge(block.payload),
             Kind::CondJump => {
                 edge(block.payload);
@@ -1385,7 +1390,7 @@ fn exit_into(block: &Block, to: u32) -> ChainExit {
     match block.kind() {
         Kind::CondJump if block.payload == to && block.end() == to => ChainExit::Plain,
         Kind::CondJump | Kind::CondFallOut if block.payload == to => ChainExit::Taken,
-        Kind::CondJump | Kind::CondTail => ChainExit::NotTaken,
+        Kind::CondJump | Kind::CondTail | Kind::CondReturn => ChainExit::NotTaken,
         _ => ChainExit::Plain,
     }
 }

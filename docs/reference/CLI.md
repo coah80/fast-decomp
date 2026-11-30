@@ -45,8 +45,8 @@ applies a project made for another binary (by address, unverified; otherwise ref
 verification failure in `decompile`, `export`, `bench` or `selfcheck`, or an output it could not
 write); 2 bad usage or an input that cannot be processed. Errors go to standard error as
 `fast-decomp: <file>: <what>`, for example `unsupported file: ELF32 (ARM) (supported: PE32+
-x86-64, ELF64 x86-64, Mach-O 64 arm64)` or `unsupported architecture: function discovery handles
-x86-64 only, the image is Aarch64`.
+x86-64, ELF64 x86-64, Mach-O 64 arm64, Xbox 360 XEX2)` or `unsupported architecture: function discovery handles
+x86-64 and Xbox 360 PowerPC only, the image is Aarch64`.
 
 Every run checks each function's region tree before printing it (PIPELINE.md, "The tree check"): a
 tree that fails is never printed; the function is an internal error whose header says why and

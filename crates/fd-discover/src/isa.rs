@@ -18,6 +18,7 @@ pub(crate) enum Flow {
     /// Direct conditional jump; the other successor is the next instruction.
     CondJump(u64),
     Return,
+    CondReturn,
     Trap(Trap),
     /// Control leaves in a way discovery does not follow (far return, `iret`, `sysret`).
     Stop,
@@ -267,4 +268,8 @@ pub(crate) trait Isa {
     /// What the code of a function that is one block ending in a tail call does, when it only
     /// forwards to another function (`bytes` is that block, at `va`).
     fn thunk_shape(bytes: &[u8], va: u64) -> Option<crate::program::Thunk>;
+
+    fn tail_pops_frame(_bytes: &[u8]) -> bool {
+        false
+    }
 }

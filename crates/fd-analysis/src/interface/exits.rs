@@ -136,7 +136,7 @@ pub(crate) fn tracked(func: &Function, abi: &AbiDesc) -> RegSet {
     let mut set = abi.call_clobbers.union(abi.callee_saved);
     set.remove(abi.sp);
     for reg in set.iter() {
-        if func.isa().reg(reg).is_some_and(|d| d.class == RegClass::Flag) {
+        if func.isa().reg(reg).is_some_and(|d| d.class == RegClass::Flag) && !abi.callee_saved.contains(reg) {
             set.remove(reg);
         }
     }

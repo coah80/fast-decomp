@@ -541,6 +541,35 @@ pub(crate) fn strip_provenance(text: &mut String, start: usize) {
     *text = String::from_utf8(bytes).unwrap_or_default();
 }
 
+pub(crate) fn ppc_text(word: u32, va: u64, out: &mut String) {
+    use powerpc::{Argument, BranchDest, Extensions, Ins};
+    let parsed = Ins::new(word, Extensions::xenon()).simplified();
+    let _ = write!(out, "{:8}", parsed.mnemonic);
+    let mut in_offset = false;
+    for (i, argument) in parsed.args_iter().enumerate() {
+        if i > 0 && !in_offset {
+            out.push_str(", ");
+        }
+        match argument {
+            Argument::BranchDest(BranchDest(rel)) => {
+                let _ = write!(out, "{:#x}", va.wrapping_add_signed(i64::from(*rel)) & 0xffff_ffff);
+            }
+            other => {
+                let _ = write!(out, "{other}");
+            }
+        }
+        if let Argument::Offset(_) = argument {
+            out.push('(');
+            in_offset = true;
+        } else if in_offset {
+            out.push(')');
+            in_offset = false;
+        }
+    }
+    let trimmed = out.trim_end().len();
+    out.truncate(trimmed);
+}
+
 /// Appends the disassembly of function `id`: one paragraph per block with its instructions
 /// (Intel syntax), its end and its successor edges; call targets are named.
 pub fn disassemble(session: &Session, id: FuncId, out: &mut String) -> Result<(), String> {
@@ -567,8 +596,31 @@ pub fn disassemble(session: &Session, id: FuncId, out: &mut String) -> Result<()
                 &[]
             }
         };
+        if crate::target::is_ppc() {
+            for (k, word) in bytes.as_chunks::<4>().0.iter().enumerate() {
+                let va = block.start.0 + 4 * k as u64;
+                line.clear();
+                ppc_text(u32::from_be_bytes(*word), va, &mut line);
+                let _ = write!(
+                    out,
+                    "  {va:#x}  {:02x}{:02x}{:02x}{:02x}{:16}{line}",
+                    word[0], word[1], word[2], word[3], ""
+                );
+                if let Some(import) = names.import_at(Va(va)) {
+                    let _ = write!(out, "    ; {import}");
+                } else if let Some(name) = graph
+                    .all_calls()
+                    .iter()
+                    .find(|c| c.va == Va(va))
+                    .and_then(|call| call.target.and_then(|t| names.function_at(t)))
+                {
+                    let _ = write!(out, "    ; {name}");
+                }
+                out.push('\n');
+            }
+        }
         let mut decoder = Decoder::with_ip(64, bytes, block.start.0, DecoderOptions::NONE);
-        while decoder.can_decode() {
+        while !crate::target::is_ppc() && decoder.can_decode() {
             decoder.decode_out(&mut instruction);
             line.clear();
             formatter.format(&instruction, &mut line);
@@ -639,6 +691,7 @@ fn end_name(end: &BlockEnd) -> &'static str {
         BlockEnd::CondFallOut { .. } => "conditional jump, else falls into",
         BlockEnd::Switch { .. } => "switch",
         BlockEnd::Return => "return",
+        BlockEnd::CondReturn => "conditional return",
         BlockEnd::TailCall { target: Some(_) } => "tail call",
         BlockEnd::TailCall { target: None } => "tail call through a pointer",
         BlockEnd::FallOut { .. } => "falls into",
@@ -888,7 +941,7 @@ pub(crate) fn params_status(out: &mut String, i: &fd_analysis::interface::Interf
         if n > 0 {
             out.push_str(", ");
         }
-        out.push_str(fd_x86::ISA.reg_name(reg));
+        out.push_str(crate::target::isa().reg_name(reg));
     }
     out.push(')');
 }

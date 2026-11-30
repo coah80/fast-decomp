@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 fd-core.workspace = true
 fd-image.workspace = true
+fd-ppc.workspace = true
 iced-x86 = { workspace = true, features = ["decoder", "instr_info"] }
 rayon.workspace = true
 

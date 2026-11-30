@@ -673,6 +673,11 @@ impl Lower<'_, '_> {
                 if self.t.uses[inst] == 0 {
                     // Kept for its trap alone.
                     Class::Stmt
+                } else if reachable
+                    && self.is_record_pointer_cast(inst)
+                    && self.cast_operand_is_variable(func.args(inst)[0])
+                {
+                    Class::Var
                 } else if (is_cast(op) || self.is_field_address(inst))
                     && data.lane().is_scalar()
                     && self.t.uses[inst] >= 2
@@ -725,6 +730,16 @@ impl Lower<'_, '_> {
             .structs
             .get(index as usize)
             .is_some_and(|s| s.fields.iter().any(|f| u64::from(f.offset) == offset))
+    }
+
+    fn is_record_pointer_cast(&self, inst: Inst) -> bool {
+        let func = self.func;
+        let ptr_bits = func.isa().ptr_ty().bits();
+        if ptr_bits >= 64 || func.op(inst) != Op::Trunc || func.ty(inst).bits() != ptr_bits {
+            return false;
+        }
+        let hint = self.facts.value_index(inst).and_then(|i| self.facts.values.get(i as usize)?.ty);
+        matches!(hint, Some(crate::TypeHint::Ptr { pointee: Some(_) }))
     }
 
     /// Whether the operand of a cast is a variable (directly, or as a repeated `EntryReg`), so

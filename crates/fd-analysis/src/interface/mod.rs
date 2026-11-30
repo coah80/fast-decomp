@@ -131,6 +131,18 @@ impl ParamShape {
                     out.push(ints + pos);
                 }
             }
+        } else if abi.floats_take_int_positions {
+            let floats = ints..(ints + abi.vec_args.len()).min(16);
+            let mut next = floats.start;
+            for pos in 0..ints.min(16) {
+                if has(pos) {
+                    out.push(pos);
+                } else if next < floats.end && has(next) {
+                    out.push(next);
+                    next += 1;
+                }
+            }
+            out.extend((next..floats.end).filter(|&k| has(k)));
         } else {
             out.extend((0..ints + abi.vec_args.len()).filter(|&k| has(k)));
         }
@@ -244,7 +256,7 @@ pub fn opaque_summary(isa: &IsaDesc, abi: &AbiDesc) -> Summary {
     reads.remove(abi.sp);
     let mut flags = RegSet::EMPTY;
     for reg in reads.iter() {
-        if isa.reg(reg).is_some_and(|d| d.class == RegClass::Flag) {
+        if isa.reg(reg).is_some_and(|d| d.class == RegClass::Flag) && !abi.callee_saved.contains(reg) {
             flags.insert(reg);
         }
     }

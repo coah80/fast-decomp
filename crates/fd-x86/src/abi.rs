@@ -21,6 +21,7 @@ pub static SYSV: AbiDesc = AbiDesc {
     int_args: &SYSV_INT_ARGS,
     vec_args: &SYSV_VEC_ARGS,
     args_share_positions: false,
+    floats_take_int_positions: false,
     int_results: &[RAX, RDX],
     vec_results: &[XMM0, XMM1],
     callee_saved: RegSet::from_regs(&[RBX, RBP, R12, R13, R14, R15]),
@@ -42,6 +43,7 @@ pub static WIN64: AbiDesc = AbiDesc {
     int_args: &[RCX, RDX, R8, R9],
     vec_args: &[XMM0, XMM1, XMM2, XMM3],
     args_share_positions: true,
+    floats_take_int_positions: false,
     int_results: &[RAX],
     vec_results: &[XMM0],
     callee_saved: RegSet::from_regs(&[

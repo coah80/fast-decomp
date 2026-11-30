@@ -82,6 +82,7 @@ pub struct IsaDesc {
     pub ptr_bits: u16,
     pub regs: &'static [RegDesc],
     pub intrinsics: &'static [IntrinsicDesc],
+    pub big_endian: bool,
 }
 
 impl IsaDesc {
@@ -212,6 +213,7 @@ pub struct AbiDesc {
     /// Argument `i` uses `int_args[i]` or `vec_args[i]` and consumes both positions (Win64).
     /// Otherwise the two sequences are consumed independently (SysV, AAPCS64).
     pub args_share_positions: bool,
+    pub floats_take_int_positions: bool,
     /// Integer result registers, in order (low part first).
     pub int_results: &'static [RegId],
     /// Floating-point/vector result registers, in order.
@@ -317,7 +319,8 @@ pub mod test_isa {
         IntrinsicDesc { name: "crc32", params: &[Ty::I32, Ty::I8], results: &[Ty::I32], pure: true },
     ];
 
-    pub static ISA: IsaDesc = IsaDesc { name: "test", ptr_bits: 64, regs: REGS, intrinsics: INTRINSICS };
+    pub static ISA: IsaDesc =
+        IsaDesc { name: "test", ptr_bits: 64, regs: REGS, intrinsics: INTRINSICS, big_endian: false };
 
     /// Arguments in `r1 r2 r3` / `v0 v1`, results in `r0` / `v0`, `r4`..`r7` callee-saved.
     pub static ABI: AbiDesc = AbiDesc {
@@ -325,6 +328,7 @@ pub mod test_isa {
         int_args: &[R1, R2, R3],
         vec_args: &[V0, V1],
         args_share_positions: false,
+        floats_take_int_positions: false,
         int_results: &[R0],
         vec_results: &[V0],
         callee_saved: RegSet::from_regs(&[R4, R5, R6, R7]),

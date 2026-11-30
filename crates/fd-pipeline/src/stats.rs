@@ -680,18 +680,17 @@ impl RunStats {
     }
 
     /// Merges per-worker unlifted counts (`(mnemonic, count)` lists, any order).
-    pub fn set_unlifted(&mut self, counts: &[(Mnemonic, u32)]) {
-        let mut merged: Vec<(Mnemonic, u64)> = Vec::new();
-        let mut sorted: Vec<(Mnemonic, u32)> = counts.to_vec();
-        sorted.sort_unstable_by_key(|&(m, _)| m as u32);
+    pub fn set_unlifted(&mut self, counts: &[(Unlifted, u32)]) {
+        let mut merged: Vec<(Unlifted, u64)> = Vec::new();
+        let mut sorted: Vec<(Unlifted, u32)> = counts.to_vec();
+        sorted.sort_unstable_by_key(|&(m, _)| m.key());
         for (mnemonic, count) in sorted {
             match merged.last_mut() {
                 Some((last, total)) if *last == mnemonic => *total += u64::from(count),
                 _ => merged.push((mnemonic, u64::from(count))),
             }
         }
-        let mut named: Vec<(String, u64)> =
-            merged.into_iter().map(|(m, n)| (format!("{m:?}").to_lowercase(), n)).collect();
+        let mut named: Vec<(String, u64)> = merged.into_iter().map(|(m, n)| (m.name(), n)).collect();
         named.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         self.unlifted = named;
     }
@@ -1362,5 +1361,27 @@ impl RunStats {
         j.end_object();
         j.end_object();
         j.finish()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Unlifted {
+    X86(Mnemonic),
+    Ppc(u32),
+}
+
+impl Unlifted {
+    fn key(self) -> (u8, u32) {
+        match self {
+            Unlifted::X86(m) => (0, m as u32),
+            Unlifted::Ppc(k) => (1, k),
+        }
+    }
+
+    fn name(self) -> String {
+        match self {
+            Unlifted::X86(m) => format!("{m:?}").to_lowercase(),
+            Unlifted::Ppc(k) => fd_ppc::unlifted_name(k),
+        }
     }
 }

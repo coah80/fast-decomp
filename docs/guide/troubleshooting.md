@@ -4,7 +4,8 @@
 
 - **AArch64** (Apple Silicon, Android) is not decompiled. Mach-O arm64 files load and `info`
   describes them; every other command stops with `unsupported architecture: function discovery
-  handles x86-64 only`. 32-bit x86, ARM32 and other architectures are refused when loading.
+  handles x86-64 and Xbox 360 PowerPC only`. 32-bit x86, ARM32 and other architectures are
+  refused when loading. Xbox 360 executables have [their own page](xbox360.md).
 - **x87 floating point, MMX and AVX-512** are not lifted. Each such instruction is an explicit
   `__unknown("unlifted fld", ...)` effect bounded by the registers it reads and writes. 64-bit
   compilers use x87 only for `long double` and in old runtime code (the mingw C runtime,
@@ -31,7 +32,10 @@
 | --- | --- |
 | `unsupported file: unknown format (magic ..)` | not a PE, ELF or Mach-O file (a zip, a script, a resource file) |
 | `unsupported file: ELF32 (ARM) ...`, `unsupported file: PE32 (32-bit) image for ...` | a 32-bit or non-x86-64 executable |
-| `unsupported architecture: function discovery handles x86-64 only, the image is Aarch64` | an arm64 Mach-O: only `info` works |
+| `unsupported architecture: function discovery handles x86-64 and Xbox 360 PowerPC only, the image is Aarch64` | an arm64 Mach-O: only `info` works |
+| `unsupported file: XEX2 compression N` | an Xbox 360 executable packed with a compression other than none, basic or normal (LZX) |
+| `image does not decrypt or decompress with a known key` | an Xbox 360 executable encrypted with neither the retail nor the devkit key, or a damaged file |
+| `unsupported file: PE32 (32-bit) image for machine 0x01f2` | an Xbox 360 image that was already extracted from its XEX: give fast-decomp the `.xex` file instead |
 | `the project in BIN.fdproj describes another binary ...` | the binary changed since `project init` (a new build): see "A stale project" below |
 | `no function is named ...`, followed by candidates | use one of the listed names, the C name, or `--address` |
 | `N functions are named ...; choose one with --address or its C name` | several functions have that short name (overloads, static functions of two files) |

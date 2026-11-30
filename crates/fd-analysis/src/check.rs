@@ -32,6 +32,11 @@ use crate::stack::{Base, CanarySource, EscapeRule, FrameInfo, SlotKind};
 
 /// Where the entry stack pointer of run `seed` lies, and how far around it the stack window reaches.
 const STACK_BASE: u64 = 0x7ffd_0000_0008;
+const STACK_BASE_32: u64 = 0x7ffd_0008;
+
+fn stack_base(isa: &IsaDesc) -> u64 {
+    if isa.ptr_bits < 64 { STACK_BASE_32 } else { STACK_BASE }
+}
 /// The value of a thread-local canary base register.
 const TLS_BASE: u64 = 0x7f3c_0000_0000;
 const WINDOW: u64 = 1 << 26;
@@ -242,6 +247,7 @@ pub struct FrameChecker {
     areas: Vec<(Va, i64)>,
     /// The private bytes of the run (P8(b)), by address: what [`preseed`] put there.
     private: Vec<(u64, u8)>,
+    big_endian: bool,
 }
 
 impl FrameChecker {
@@ -290,8 +296,11 @@ impl FrameChecker {
         options: &FrameCheckOptions,
     ) -> Result<Option<(u64, bool)>, String> {
         let isa = before.isa();
+        self.big_endian = isa.big_endian;
         let mut regs = edge_biased_state(isa, seed);
-        let entry_sp = STACK_BASE + (seed % 4096) * 16;
+        let entry_sp = stack_base(isa) + (seed % 4096) * 16;
+        let address_mask = if isa.ptr_bits < 64 { (1u64 << isa.ptr_bits) - 1 } else { u64::MAX };
+        let flip = if isa.ptr_bits < 64 { 1u64 << (isa.ptr_bits - 2) } else { 1 << 44 };
         let tls: Vec<RegId> = options
             .canary
             .iter()
@@ -307,8 +316,8 @@ impl FrameChecker {
                 continue;
             }
             let value = regs.get(reg).low_u64();
-            if near(value, entry_sp) || near(value, TLS_BASE) {
-                regs.set_u64(reg, value ^ (1 << 44));
+            if near(value & address_mask, entry_sp) || near(value, TLS_BASE) {
+                regs.set_u64(reg, value ^ flip);
             }
         }
         regs.set_u64(options.sp, entry_sp);
@@ -322,7 +331,7 @@ impl FrameChecker {
         {
             memory.reset(seed);
             if i == 0 {
-                private_bytes(memory, options.frame, &regs, entry_sp, &mut self.private);
+                private_bytes(memory, options.frame, &regs, entry_sp, isa.big_endian, &mut self.private);
             }
             for &(addr, byte) in &self.private {
                 memory.write(addr, &[byte]);
@@ -405,9 +414,11 @@ impl FrameChecker {
         self.before.events.iter().any(|e| {
             let EventKind::Store { addr, value } = e.kind else { return false };
             let limbs = value.limbs();
-            (0..u64::from(value.bits() / 8)).any(|i| {
+            let size = u64::from(value.bits() / 8);
+            (0..size).any(|i| {
                 let at = addr.wrapping_add(i);
-                let byte = limbs.get((i / 8) as usize).map_or(0, |limb| (limb >> (8 * (i % 8))) as u8);
+                let bit = if self.big_endian { size - 1 - i } else { i };
+                let byte = limbs.get((bit / 8) as usize).map_or(0, |limb| (limb >> (8 * (bit % 8))) as u8);
                 self.private
                     .binary_search_by_key(&at, |&(a, _)| a)
                     .is_ok_and(|k| self.private.get(k).is_some_and(|&(_, b)| b != byte))
@@ -426,6 +437,7 @@ fn private_bytes(
     frame: &FrameInfo,
     regs: &RegState,
     entry_sp: u64,
+    big_endian: bool,
     out: &mut Vec<(u64, u8)>,
 ) {
     out.clear();
@@ -433,7 +445,8 @@ fn private_bytes(
         let limbs = value.limbs();
         let addr = entry_sp.wrapping_add(offset as u64);
         for i in 0..size as usize {
-            let byte = limbs.get(i / 8).map_or(0, |limb| (limb >> (8 * (i % 8))) as u8);
+            let bit = if big_endian { size as usize - 1 - i } else { i };
+            let byte = limbs.get(bit / 8).map_or(0, |limb| (limb >> (8 * (bit % 8))) as u8);
             out.push((addr.wrapping_add(i as u64), byte));
         }
     };
@@ -461,6 +474,6 @@ fn private_bytes(
 /// The register state a run of [`FrameChecker`] uses for `seed` (for reproducing a failure).
 pub fn run_state(isa: &IsaDesc, sp: RegId, seed: u64) -> RegState {
     let mut regs = edge_biased_state(isa, seed);
-    regs.set_u64(sp, STACK_BASE + (seed % 4096) * 16);
+    regs.set_u64(sp, stack_base(isa) + (seed % 4096) * 16);
     regs
 }

@@ -204,7 +204,7 @@ impl<'a, I: Isa> Driver<'a, I> {
                 })
                 .filter(|(part, root)| part != root)
                 .collect(),
-            leaf_unwinding: image.format() == Format::Pe
+            leaf_unwinding: matches!(image.format(), Format::Pe | Format::Xex)
                 && options.use_hints
                 && image.function_hints().iter().any(|h| h.source == HintSource::Pdata),
             hint_ranges,
@@ -896,6 +896,7 @@ impl<'a, I: Isa> Driver<'a, I> {
             });
         }
         heads.retain(|&h| !vetoed.get(h));
+        heads.retain(|&h| !ctx.space.bytes_from(h).is_some_and(I::tail_pops_frame));
         if heads.is_empty() {
             return false;
         }
@@ -1279,7 +1280,7 @@ fn shared_heads(func: &Func, twice: &Bits) -> Vec<u32> {
             continue;
         }
         match block.kind() {
-            Kind::Fallthrough | Kind::CondTail => enter(block.end()),
+            Kind::Fallthrough | Kind::CondTail | Kind::CondReturn => enter(block.end()),
             Kind::Jump | Kind::CondFallOut => enter(block.payload),
             Kind::CondJump => {
                 enter(block.payload);
@@ -1334,7 +1335,12 @@ fn may_return(func: &Func, ctx: &Ctx<'_>) -> bool {
             }
         };
         match block.kind() {
-            Kind::Return | Kind::IndirectJump | Kind::Invalid | Kind::Unknown | Kind::TrapBreak => {
+            Kind::Return
+            | Kind::CondReturn
+            | Kind::IndirectJump
+            | Kind::Invalid
+            | Kind::Unknown
+            | Kind::TrapBreak => {
                 return true;
             }
             Kind::TrapUndefined | Kind::NoReturnCall => {}

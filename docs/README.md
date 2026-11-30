@@ -13,6 +13,7 @@ For anyone (a person or an agent) decompiling a binary with fast-decomp.
 | [Working with a project](guide/projects.md) | recording names, prototypes, types and comments that every command then applies |
 | [Working with an agent](guide/agents.md) | the session (`serve`), MCP and a client configuration, an agent loop |
 | [Validity](guide/validity.md) | the three statuses, the premises, what the checks prove and what they do not: how much to trust a function |
+| [Xbox 360 executables](guide/xbox360.md) | decompiling a `.xex`: what you need, the commands, how PowerPC output differs, limits |
 | [Limits and troubleshooting](guide/troubleshooting.md) | what is not supported, error messages, diagnostics, stale projects, large runs |
 
 ## Reference

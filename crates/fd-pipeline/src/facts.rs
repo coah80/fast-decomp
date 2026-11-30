@@ -153,7 +153,7 @@ fn type_hint(class: ValueClass, bits: u16) -> Option<TypeHint> {
 /// The emitter's hint for a type of the type stage, on a value of `bits` bits.
 fn value_hint(vt: &ValueType, bits: u32) -> Option<TypeHint> {
     match vt.kind {
-        Kind::Ptr if bits == 64 => Some(TypeHint::Ptr { pointee: vt.pointee }),
+        Kind::Ptr if bits == 64 || bits == 32 => Some(TypeHint::Ptr { pointee: vt.pointee }),
         Kind::Float if matches!(bits, 32 | 64) => Some(TypeHint::Float),
         Kind::Int if vt.signed && matches!(bits, 8 | 16 | 32 | 64) => {
             Some(TypeHint::Int { bits: bits as u16, signed: true })
@@ -249,7 +249,11 @@ impl FactBuffers {
                 Loc::Stack(_) => u32::from(p.bits),
             };
             let vt = types.params.get(i);
+            let narrow_pointer = u32::from(p.bits) == func.isa().ptr_ty().bits() && u32::from(p.bits) < bits;
             let ty = match (p.class, p.loc) {
+                (ValueClass::Int, _) if narrow_pointer && vt.is_some_and(|vt| vt.kind == Kind::Ptr) => {
+                    vt.and_then(|vt| value_hint(vt, u32::from(p.bits)))
+                }
                 // An integer narrower than the 64-bit register or stack word: its own width.
                 (ValueClass::Int, _) if matches!(p.bits, 8 | 16 | 32) => match vt {
                     Some(vt) if vt.kind == Kind::Int && vt.signed => {
@@ -656,7 +660,7 @@ impl FactBuffers {
                 });
                 if !listed && q.used && q.evidence == Evidence::Proven {
                     let at = match q.loc {
-                        Loc::Reg(r) => fd_x86::ISA.reg_name(r).to_string(),
+                        Loc::Reg(r) => crate::target::isa().reg_name(r).to_string(),
                         Loc::Stack(o) => format!("the stack at entry+{o:#x}"),
                     };
                     self.user.notes.push(format!(
@@ -1049,5 +1053,5 @@ pub(crate) fn struct_name(out: &mut String, tag: Tag, library: Option<&str>) {
 }
 
 fn reg_is_vector(reg: RegId) -> bool {
-    fd_x86::ISA.reg(reg).is_some_and(|d| d.bits > 64)
+    crate::target::isa().reg(reg).is_some_and(|d| d.bits > 64)
 }

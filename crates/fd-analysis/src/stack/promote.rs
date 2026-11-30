@@ -383,7 +383,12 @@ impl Promoter {
                             continue;
                         }
                         let slot = &scan.slots[access.slot as usize];
-                        let (shift, narrow) = ((access.lo - slot.lo) as u32 * 8, access.size != slot.size());
+                        let offset = if func.isa().big_endian {
+                            slot.size() - access.size - (access.lo - slot.lo) as u32
+                        } else {
+                            (access.lo - slot.lo) as u32
+                        };
+                        let (shift, narrow) = (offset * 8, access.size != slot.size());
                         let value = self.value(func, inputs, self.cur[p as usize], func.inst_va(inst), out);
                         outcome.loads_replaced += 1;
                         if narrow {

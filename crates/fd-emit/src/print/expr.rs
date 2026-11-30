@@ -280,10 +280,12 @@ impl Printer<'_> {
                 Conv::Mask
             }
             (Want::Z, Repr::S | Repr::D) | (Want::Arg, Repr::D) => Conv::Cast(unsigned_cast()),
-            (Want::Z | Want::Low | Want::Int, Repr::P) => Conv::Cast("uint64_t"),
+            (Want::Z | Want::Low | Want::Int, Repr::P) => {
+                Conv::Cast(if standard { unsigned_cast() } else { "uint64_t" })
+            }
             (Want::S, Repr::Z | Repr::D) if !standard => Conv::Sext,
             (Want::S, Repr::Z | Repr::D) => Conv::Cast(signed_type(bits)),
-            (Want::S, Repr::P) => Conv::Cast("int64_t"),
+            (Want::S, Repr::P) => Conv::Cast(if standard { signed_type(bits) } else { "int64_t" }),
             (Want::S, Repr::F) => Conv::Func(float_bits, None),
             (_, Repr::F) if want != Want::Arg => Conv::Func(float_bits, None),
             _ => Conv::None,
@@ -1084,7 +1086,11 @@ impl Printer<'_> {
                 self.out.push('(');
                 self.out.push_str(unsigned_type(bits));
                 self.out.push(')');
-                self.expr(a, Want::Z, Ctx::UNARY);
+                if self.repr(a) == Repr::P && is_standard(self.ast.ty(a).bits()) {
+                    self.natural(a, Ctx::UNARY);
+                } else {
+                    self.expr(a, Want::Z, Ctx::UNARY);
+                }
                 self.close(parens);
             }
             // To a width without a C type: cast to the container (`D`: the caller masks).
@@ -2255,7 +2261,8 @@ pub(crate) fn is_symbol(input: &crate::EmitInput<'_>, imm: u64, bits: u32) -> bo
 /// [`is_symbol`] from the resolver and the function.
 pub(crate) fn names_address(names: &dyn crate::Names, func: &fd_ir::Function, imm: u64, bits: u32) -> bool {
     let va = Va(imm);
-    bits == u32::from(func.isa().ptr_bits)
+    let ptr_bits = u32::from(func.isa().ptr_bits);
+    (bits == ptr_bits || (bits == 64 && ptr_bits < 64 && imm >> ptr_bits == 0))
         && imm >= 0x100
         && (names.string_literal(va).is_some()
             || names.wide_literal(va).is_some()

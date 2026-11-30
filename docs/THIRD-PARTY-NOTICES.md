@@ -28,12 +28,37 @@ executable except where noted.
 | `bitflags` | 2.13.2 | MIT OR Apache-2.0 | (`msvc-demangler`) |
 | `lazy_static` | 1.5.1 | MIT OR Apache-2.0 | (`iced-x86`) |
 | `itoa` | 1.0.19 | MIT OR Apache-2.0 | (`msvc-demangler`) |
+| `aes` | 0.8.4 | MIT OR Apache-2.0 | decrypting Xbox 360 XEX2 images (`fd-image`) |
+| `cipher` | 0.4.4 | MIT OR Apache-2.0 | (`aes`) |
+| `cpufeatures` | 0.2.17 | MIT OR Apache-2.0 | (`aes`) |
+| `crypto-common` | 0.1.7 | MIT OR Apache-2.0 | (`aes`) |
+| `generic-array` | 0.14.7 | MIT | (`aes`) |
+| `inout` | 0.1.4 | MIT OR Apache-2.0 | (`aes`) |
+| `typenum` | 1.20.1 | MIT OR Apache-2.0 | (`aes`) |
+| `version_check` | 0.9.5 | MIT/Apache-2.0 | (`generic-array`, build time only) |
+| `cfg-if` | 1.0.5 | MIT OR Apache-2.0 | (`aes`) |
+| `lzxd` | 0.2.6 | MIT OR Apache-2.0 | decompressing LZX-compressed XEX2 images (`fd-image`) |
+| `powerpc` | 0.4.1 | MIT OR Apache-2.0 | PowerPC disassembly text (`fd-pipeline`); an independent decoder in the tests of `fd-ppc` |
 | `stable_deref_trait` | 1.2.1 | MIT OR Apache-2.0 | listed in `Cargo.lock` as an optional dependency of `gimli`; not compiled (the feature that needs it is off) |
 
 The `iced-x86` crate package declares MIT but contains no license text; the text is in its
 repository (github.com/icedland/iced). Every other crate ships its license files. A binary
 distribution of fast-decomp must include the license notices of these crates (MIT, Apache-2.0
 and, for `msvc-demangler`, the LLVM release license).
+
+## Xbox 360 tables from Xenia
+
+Two files are generated from the sources of [Xenia](https://github.com/xenia-project/xenia), the
+Xbox 360 emulator (BSD 3-Clause license, copyright Ben Vanik and the Xenia contributors):
+
+- `crates/fd-image/data/xbox_exports.tsv`: the ordinal and name of every `xboxkrnl`, `xam` and
+  `xbdm` export, from `src/xenia/kernel/*/*_table.inc`, by `scripts/gen_xbox_exports.py`.
+- `crates/fd-ppc/src/vmx_decode.rs`: the VMX and VMX128 opcode decoder, from
+  `src/xenia/cpu/ppc/ppc_opcode_lookup_gen.cc` and `ppc_opcode_table_gen.cc`, by
+  `scripts/gen_vmx_decode.py`.
+
+Xenia's license text is in [XENIA-LICENSE](XENIA-LICENSE); a distribution of fast-decomp must
+keep it with these files.
 
 ## Library data (`crates/fd-libdata/data/`)
 

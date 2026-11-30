@@ -1431,11 +1431,13 @@ fn prefix(
     let receiver =
         abi.int_args.first().and_then(|&reg| snapshot_value(func, inst, reg)).is_some_and(|object| {
             let base = |v: Inst| {
+                let v = bare(func, v);
                 (func.op(v) == Op::Load)
-                    .then(|| func.args(v)[0])
-                    .map(|addr| if func.op(addr) == Op::Add { func.args(addr)[0] } else { addr })
+                    .then(|| bare(func, func.args(v)[0]))
+                    .map(|addr| bare(func, if func.op(addr) == Op::Add { func.args(addr)[0] } else { addr }))
             };
             let head = func.args(inst).len() - regs.len();
+            let object = bare(func, object);
             func.args(inst)[..head].iter().any(|&target| base(target).and_then(base) == Some(object))
         });
     let full = if abi.args_share_positions {
@@ -1539,8 +1541,15 @@ fn position_after(abi: &AbiDesc, r: RegId, reg: RegId) -> bool {
 /// target, the table the target is loaded from (`call [rax+0x28]` with the vtable also in
 /// `rdx`), or the value of an earlier argument register again (a non-constant: the register a
 /// value was loaded into and then moved from).
+fn bare(func: &Function, mut value: Inst) -> Inst {
+    while matches!(func.op(value), Op::ZExt | Op::Trunc) && func.inst(value).lane().is_scalar() {
+        value = func.args(value)[0];
+    }
+    value
+}
+
 fn holds_call_operand(func: &Function, abi: &AbiDesc, call: Inst, reg: RegId) -> bool {
-    let Some(v) = snapshot_value(func, call, reg) else { return false };
+    let Some(v) = snapshot_value(func, call, reg).map(|v| bare(func, v)) else { return false };
     if func.const_u64(v).is_some() {
         return false;
     }
@@ -1554,14 +1563,15 @@ fn holds_call_operand(func: &Function, abi: &AbiDesc, call: Inst, reg: RegId) ->
     let head = args.len() - regs.len();
     // The target and the base of the load it comes from.
     for &target in &args[..head] {
+        let target = bare(func, target);
         if target == v {
             return true;
         }
         // A table loaded itself (a vtable: `call [rax+0x28]`, `rax = [rdi]`); an object holding
         // function pointers is no such table (`p->xMethod(p)` passes it).
         if func.op(target) == Op::Load {
-            let addr = func.args(target)[0];
-            let base = if matches!(func.op(addr), Op::Add) { func.args(addr)[0] } else { addr };
+            let addr = bare(func, func.args(target)[0]);
+            let base = bare(func, if matches!(func.op(addr), Op::Add) { func.args(addr)[0] } else { addr });
             if base == v && func.op(base) == Op::Load {
                 return true;
             }
@@ -2712,6 +2722,7 @@ fn params(
     // `likely` when no proven used slot lies at or above it.
     let mut present = 0u16;
     let mut present_likely = 0u16;
+    let mut positions_taken = 0usize;
     let mut fill = |range: core::ops::Range<usize>| {
         let mut proven_above = false;
         let mut top_seen = false;
@@ -2747,6 +2758,41 @@ fn params(
                 }
             }
         }
+    } else if abi.floats_take_int_positions {
+        let float_top = (ints..slots).rev().find(|&k| used & (1 << k) != 0).map_or(ints, |k| k + 1);
+        let int_top = (0..ints).rev().find(|&k| used & (1 << k) != 0).map_or(0, |k| k + 1);
+        let mut order = [0usize; 16];
+        let mut len = 0;
+        let mut next = ints;
+        for pos in 0..ints {
+            let k = if used & (1 << pos) != 0 {
+                pos
+            } else if next < float_top {
+                next += 1;
+                next - 1
+            } else if pos < int_top {
+                pos
+            } else {
+                break;
+            };
+            order[len] = k;
+            len += 1;
+        }
+        positions_taken = len;
+        for k in next..float_top {
+            order[len] = k;
+            len += 1;
+        }
+        let mut proven_above = false;
+        for &k in order[..len].iter().rev() {
+            if used & (1 << k) != 0 {
+                proven_above |= likely & (1 << k) == 0;
+            }
+            present |= 1 << k;
+            if !proven_above {
+                present_likely |= 1 << k;
+            }
+        }
     } else {
         fill(0..ints);
         fill(ints..slots);
@@ -2766,6 +2812,10 @@ fn params(
                 if present & (1 << pos | 1 << (ints + pos)) == 0 {
                     present |= 1 << pos;
                 }
+            }
+        } else if abi.floats_take_int_positions {
+            for pos in positions_taken..ints.min(16) {
+                present |= 1 << pos;
             }
         } else {
             present |= ((1u32 << ints.min(16)) - 1) as u16;

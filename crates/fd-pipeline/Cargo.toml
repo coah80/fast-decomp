@@ -14,6 +14,7 @@ default = ["msvc-signatures"]
 msvc-signatures = ["fd-libid/msvc-signatures"]
 
 [dependencies]
+powerpc.workspace = true
 fd-core.workspace = true
 fd-ir.workspace = true
 fd-image.workspace = true
@@ -21,6 +22,7 @@ fd-libdata.workspace = true
 fd-libid.workspace = true
 fd-discover.workspace = true
 fd-x86.workspace = true
+fd-ppc.workspace = true
 fd-opt.workspace = true
 fd-structure.workspace = true
 fd-analysis.workspace = true

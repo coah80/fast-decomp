@@ -33,7 +33,8 @@ const RDI: RegId = RegId(2);
 const RSP: RegId = RegId(3);
 
 /// What an ISA crate provides: a static register table (and its intrinsics).
-static X64_MINI: IsaDesc = IsaDesc { name: "x64mini", ptr_bits: 64, regs: REGS, intrinsics: &[] };
+static X64_MINI: IsaDesc =
+    IsaDesc { name: "x64mini", ptr_bits: 64, regs: REGS, intrinsics: &[], big_endian: false };
 
 /// Flags are written only where a later instruction reads them, compare-and-branch pairs are a
 /// direct comparison, 32-bit register writes zero-extend into the root, 8-bit writes insert.

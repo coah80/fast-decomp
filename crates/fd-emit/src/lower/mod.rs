@@ -552,22 +552,35 @@ fn frame_offset(func: &Function, abi: &AbiDesc, value: Inst, fuel: u32) -> Optio
     let data = func.inst(value);
     match data.op {
         Op::EntryReg => (data.reg() == abi.sp).then_some(0),
+        Op::ZExt if fuel > 0 && data.lane().is_scalar() => {
+            let inner = func.args(value)[0];
+            let narrow = func.ty(inner).bits();
+            if narrow != func.isa().ptr_ty().bits() || narrow >= 64 {
+                return None;
+            }
+            frame_offset(func, abi, inner, fuel - 1)
+        }
         Op::Add | Op::Sub if fuel > 0 && data.lane().is_scalar() => {
             let args = func.args(value);
             let (a, b) = (args[0], args[1]);
-            if let Some(k) = func.const_u64(b) {
+            if let Some(k) = signed_const(func, b) {
                 let base = frame_offset(func, abi, a, fuel - 1)?;
-                let k = k as i64;
                 Some(if data.op == Op::Add { base.wrapping_add(k) } else { base.wrapping_sub(k) })
             } else if data.op == Op::Add {
-                let k = func.const_u64(a)?;
-                Some(frame_offset(func, abi, b, fuel - 1)?.wrapping_add(k as i64))
+                let k = signed_const(func, a)?;
+                Some(frame_offset(func, abi, b, fuel - 1)?.wrapping_add(k))
             } else {
                 None
             }
         }
         _ => None,
     }
+}
+
+fn signed_const(func: &Function, value: Inst) -> Option<i64> {
+    let bits = func.ty(value).bits();
+    let k = func.const_u64(value)?;
+    Some(if (1..64).contains(&bits) { ((k << (64 - bits)) as i64) >> (64 - bits) } else { k as i64 })
 }
 
 /// Whether operand `index` of the site instruction `inst` is printed (a call or exit

@@ -17,6 +17,12 @@ pub(crate) fn identify(image: &Image) -> Toolchain {
     match image.format() {
         Format::Elf => return Toolchain { compiler: Compiler::Gnu, evidence: "an ELF file (gcc or clang)" },
         Format::MachO => return Toolchain { compiler: Compiler::Gnu, evidence: "a Mach-O file (clang)" },
+        Format::Xex => {
+            return Toolchain {
+                compiler: Compiler::Msvc,
+                evidence: "an Xbox 360 XEX2 image (the Xbox 360 SDK compiler)",
+            };
+        }
         Format::Pe => {}
     }
     let data = image.data();

@@ -109,7 +109,7 @@ fn run_file(
 ) -> Result<(), String> {
     let image = Image::open(path).map_err(|e| format!("{e:?}"))?;
     let lib = fd_libdata::Library::for_abi(match image.abi() {
-        Abi::Win64 => fd_libdata::Abi::Win64,
+        Abi::Win64 | Abi::Xbox360 => fd_libdata::Abi::Win64,
         Abi::SysV => fd_libdata::Abi::SysV,
         Abi::Darwin => fd_libdata::Abi::DarwinArm64,
     });
